@@ -539,9 +539,10 @@ function sendValidationError(response: Response, error: z.ZodError) {
 }
 
 app.get("/api/health", (_request, response) => {
-  response.json({
-    status: "ok",
-    ready: mongoose.connection.readyState === 1 && publicIdsReady,
+  const ready = mongoose.connection.readyState === 1 && publicIdsReady;
+  response.status(ready ? 200 : 503).json({
+    status: ready ? "ok" : "unavailable",
+    ready,
     database: mongoose.connection.readyState === 1 ? "connected" : "not connected",
     publicIdsMigrated: publicIdsReady,
     integrations: {

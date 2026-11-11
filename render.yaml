@@ -4,6 +4,7 @@ services:
     runtime: node
     plan: free
     region: oregon
+    healthCheckPath: /api/health
     buildCommand: npm install --include=dev && npm run server:build
     startCommand: npm run server:start
     envVars:

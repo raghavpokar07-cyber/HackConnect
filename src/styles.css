@@ -985,3 +985,12 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .workspace-chat-content { display: block; height: auto; overflow: visible; padding-bottom: 30px; }
   .chat-layout { min-height: 560px; flex: none; }
 }
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  zoom: 1.1;
+}
