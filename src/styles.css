@@ -994,3 +994,104 @@ h5,
 h6 {
   zoom: 1.1;
 }
+
+/* Readable small type: keep the editorial mono treatment without shrinking
+   labels, helper copy, and controls below a comfortable reading size. */
+.nav-links a, .nav-cta, .mobile-join, .nav-preview,
+.hero-topline, .eyebrow, .photo-topline, .photo-caption > span,
+.visual-side-note, .hero-bottom, .hero-sticker, .marquee-coordinates,
+.section-index, .manifesto-aside p, .aside-caption, .text-link,
+.events-link, .manifesto-foot, .step-num, .skill-pills span,
+.mini-network span, .step-complete, .how-foot, .assistant-note,
+.chat-top, .chat-date, .chat-name, .ai-reply-head, .ai-actions button,
+.assistant-stamp, .events-filters button, .event-card-top,
+.event-card-bottom, .events-disclaimer, .join-form button, .join-privacy,
+.join-bottom, .footer > span, .floating-chat, .floating-play {
+  font-size: 11px;
+}
+
+.match-copy small, .ai-tag { font-size: 9px; }
+.match-copy strong, .chat-message p, .ai-reply > p, .chat-compose,
+.hero-lower p, .manifesto-body, .how-heading > p, .step-card p,
+.assistant-body, .join-content > p:not(.eyebrow), .join-form input {
+  font-size: 14px;
+}
+.footer .brand { font-size: 13px; }
+
+/* Workspace metadata, controls, and form labels. */
+.workspace-label, .nav-unread, .workspace-crumb, .preview-badge,
+.workspace-kicker, .stat-card > span, .stat-card > small, .panel-link,
+.team-live, .team-preview-title span, .team-panel-cover > span,
+.team-meta, .team-activity p small, .suggestion-info small,
+.assistant-nudge small, .upcoming-date, .upcoming-name small,
+.upcoming-prize, .workspace-search > span, .cover-index,
+.discovery-name > div > span, .person-school, .person-rating,
+.person-skills span, .workspace-tabs button,
+.connection-row > div:nth-child(2) > span, .team-member-list b,
+.team-member-list small, .task-row small, .team-deadline button,
+.chat-thread small, .chat-room-header small, .chat-thread time,
+.chat-date-divider, .message-byline time, .message-byline b,
+.chat-ai-hint, .workspace-event-top, .event-registration,
+.event-details span, .sample-disclaimer, .profile-art, .profile-handle,
+.profile-tags span, .profile-social, .achievement-item span,
+.public-profile-badge, .public-rating-average span,
+.public-rating-count span, .public-profile-rating > b span,
+.public-profile-rating > small, .rating-summary > div:first-child > small,
+.rating-bars > span, .rating-bars small, .leave-rating p,
+.leave-rating > small, .review-quote small, .notification-icon > i,
+.discovery-filters label, .hackathon-filters label,
+.notification-preferences > label, .hackathon-filters fieldset,
+.hackathon-filters fieldset legend, .source-status,
+.event-prize-highlight > span, .notification-unread-count,
+.notification-toolbar b, .notification-filters button, .notification-copy time,
+.notification-meta, .notification-meta i, .active-filter-note,
+.workspace-event-description, .source-status-heading > small,
+.source-status-item > div > i, .source-status-item > span,
+.source-status-item > small, .profile-visibility-note, .profile-edit > span {
+  font-size: 11px;
+}
+
+.workspace-primary, .workspace-quiet, .connect-button, .requested,
+.event-register, .registered-button, .profile-view-button,
+.certificate-upload-button, .certificate-link, .achievement-item .workspace-quiet,
+.public-profile-connect, .notification-empty > button,
+.hackathon-filter-actions .interested-hackathons-button,
+.hackathon-filters .workspace-quiet {
+  font-size: 12px;
+}
+
+.workspace-sidebar nav button, .ai-sidebar-card b, .sidebar-user b,
+.suggestion-info b, .assistant-nudge b, .upcoming-name b,
+.discovery-name h2, .connection-row h3, .team-deadline b,
+.chat-thread b, .chat-room-header b, .task-row > span:nth-child(2),
+.workspace-message p, .profile-edit label, .profile-visibility select,
+.achievement-item p, .notification-copy b, .notification-copy small,
+.source-status-heading p, .profile-bio, .achievements-panel > p,
+.profile-lower .workspace-panel p {
+  font-size: 13px;
+}
+
+.workspace-search input, .discovery-filters input, .hackathon-filters input,
+.hackathon-filters select, .notification-preferences input:not([type="checkbox"]),
+.profile-edit input, .profile-edit textarea, .profile-edit select {
+  font-size: 14px;
+}
+
+/* Account screens use the same readable baseline as the workspace. */
+.auth-back, .auth-proof, .auth-switch button, .auth-form > label:not(.auth-terms),
+.auth-terms, .auth-submit, .forgot-password, .auth-feedback,
+.preview-notice, .preview-button, .auth-footer, .auth-divider,
+.google-button-pending { font-size: 11px; }
+.auth-card-heading p, .auth-story > p, .auth-form > label > input:not([type=checkbox]) {
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .manifesto-aside p, .match-copy small, .ai-tag,
+  .events-filters button, .events-disclaimer, .manifesto-foot,
+  .how-foot, .join-bottom, .footer > span, .floating-play,
+  .sidebar-exit, .chat-room-header .workspace-quiet, .auth-footer {
+    font-size: 10px;
+  }
+  .events-disclaimer, .manifesto-foot, .how-foot, .join-bottom { flex-wrap: wrap; }
+}
