@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import {
   addTeamTask,
   beginMfaSetup,
+  completePasswordReset,
   confirmMfaSetup,
   createTeam,
   deleteAchievement,
@@ -32,6 +33,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   registerAccount,
+  requestPasswordReset,
   requestConnection,
   sendTeamMessage,
   signInWithGoogle,
@@ -170,6 +172,13 @@ function Brand({ onClick }: { onClick: () => void }) {
 
 function AuthPage({ onNavigate }: Props) {
   const [signup, setSignup] = useState(() => window.location.pathname === "/signup");
+  const [resetMode, setResetMode] = useState<"none" | "request" | "complete">(() =>
+    new URLSearchParams(window.location.search).has("reset") ? "complete" : "none",
+  );
+  const [resetToken, setResetToken] = useState(() =>
+    new URLSearchParams(window.location.search).get("reset") ?? "",
+  );
+  const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
@@ -288,6 +297,50 @@ function AuthPage({ onNavigate }: Props) {
     }
   };
 
+  const submitPasswordResetRequest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      setMessage(await requestPasswordReset(email));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not request a password reset.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clearResetToken = () => {
+    setResetToken("");
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("reset")) {
+      url.searchParams.delete("reset");
+      window.history.replaceState(null, "", url);
+    }
+  };
+
+  const submitPasswordReset = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const password = String(formData.get("password") ?? "");
+    if (password !== String(formData.get("confirmPassword") ?? "")) {
+      setMessage("The passwords do not match.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      setMessage(await completePasswordReset({ token: resetToken, password }));
+      setResetMode("none");
+      setSignup(false);
+      clearResetToken();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not reset the password.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <main className="auth-page">
       <header className="auth-header">
@@ -302,29 +355,38 @@ function AuthPage({ onNavigate }: Props) {
           <div className="auth-proof"><div className="proof-avatars"><i>M</i><i>J</i><i>A</i><i>+</i></div><span>GOOD PEOPLE. BETTER PROJECTS.</span></div>
         </section>
         <section className="auth-card">
-          {!challengeToken && <div className="auth-switch"><button className={signup ? "active" : ""} onClick={() => { setSignup(true); setMessage(""); setChallengeToken(null); }} type="button">CREATE ACCOUNT</button><button className={!signup ? "active" : ""} onClick={() => { setSignup(false); setMessage(""); setChallengeToken(null); }} type="button">SIGN IN</button></div>}
-          <div className="auth-card-heading"><span className="workspace-kicker">{challengeToken ? "SECOND STEP" : signup ? "YOUR NEXT CHAPTER" : "WELCOME BACK"}</span><h2>{challengeToken ? "Verify it’s you." : signup ? "Find your people." : "Good to see you."}</h2><p>{challengeToken ? "Open your authenticator app and enter its current 6-digit code." : signup ? "A team with your name on it is waiting." : "Pick up right where your team left off."}</p></div>
+          {!challengeToken && resetMode === "none" && <div className="auth-switch"><button className={signup ? "active" : ""} onClick={() => { setSignup(true); setMessage(""); setChallengeToken(null); }} type="button">CREATE ACCOUNT</button><button className={!signup ? "active" : ""} onClick={() => { setSignup(false); setMessage(""); setChallengeToken(null); }} type="button">SIGN IN</button></div>}
+          <div className="auth-card-heading"><span className="workspace-kicker">{challengeToken ? "SECOND STEP" : resetMode !== "none" ? "RESET YOUR PASSWORD" : signup ? "YOUR NEXT CHAPTER" : "WELCOME BACK"}</span><h2>{challengeToken ? "Verify it’s you." : resetMode === "request" ? "Let's get you back." : resetMode === "complete" ? "Choose a new password." : signup ? "Find your people." : "Good to see you."}</h2><p>{challengeToken ? "Open your authenticator app and enter its current 6-digit code." : resetMode === "request" ? "Enter the email address on your account and we’ll send a reset link if it matches." : resetMode === "complete" ? "Choose a new password for your HackConnect account." : signup ? "A team with your name on it is waiting." : "Pick up right where your team left off."}</p></div>
           {challengeToken ? <form className="auth-form" onSubmit={(event) => void submitMfaCode(event)}>
             <label>AUTHENTICATOR CODE<input autoComplete="one-time-code" inputMode="numeric" name="code" pattern="[0-9]{6}" maxLength={6} placeholder="000000" required /></label>
             <button className="auth-submit" disabled={busy} type="submit">{busy ? "VERIFYING..." : "VERIFY AND SIGN IN"} <ArrowUpRight size={16} /></button>
             <button className="forgot-password" onClick={() => { setChallengeToken(null); setMessage(""); }} type="button">BACK TO SIGN IN</button>
+          </form> : resetMode === "request" ? <form className="auth-form" onSubmit={(event) => void submitPasswordResetRequest(event)}>
+            <label>EMAIL ADDRESS<input autoComplete="email" name="email" onChange={(event) => setEmail(event.target.value)} placeholder="you@college.edu" type="email" value={email} required /></label>
+            <button className="auth-submit" disabled={busy} type="submit">{busy ? "SENDING..." : "SEND RESET LINK"} <ArrowUpRight size={16} /></button>
+            <button className="forgot-password" onClick={() => { setResetMode("none"); clearResetToken(); setMessage(""); }} type="button">BACK TO SIGN IN</button>
+          </form> : resetMode === "complete" ? <form className="auth-form" onSubmit={(event) => void submitPasswordReset(event)}>
+            <label>NEW PASSWORD<input autoComplete="new-password" minLength={8} maxLength={72} name="password" placeholder="At least 8 characters" type="password" required /></label>
+            <label>CONFIRM NEW PASSWORD<input autoComplete="new-password" minLength={8} maxLength={72} name="confirmPassword" placeholder="Enter your new password again" type="password" required /></label>
+            <button className="auth-submit" disabled={busy} type="submit">{busy ? "UPDATING..." : "RESET PASSWORD"} <ArrowUpRight size={16} /></button>
+            <button className="forgot-password" onClick={() => { setResetMode("request"); clearResetToken(); setMessage(""); }} type="button">REQUEST A NEW LINK</button>
           </form> : <form className="auth-form" onSubmit={submit}>
             {signup && <label>FULL NAME<input autoComplete="name" name="name" placeholder="Alex Morgan" required /></label>}
-            <label>EMAIL ADDRESS<input autoComplete="email" name="email" placeholder="you@college.edu" type="email" required /></label>
-            {signup && <label>USERNAME<input autoComplete="username" name="username" placeholder="alexbuilds" required /></label>}
+            <label>EMAIL ADDRESS<input autoComplete="email" name="email" onChange={(event) => setEmail(event.target.value)} placeholder="you@college.edu" type="email" value={email} required /></label>
+            {signup && <label>USERNAME<input autoCapitalize="none" autoComplete="off" maxLength={30} minLength={3} name="username" pattern="[A-Za-z0-9_]{3,30}" placeholder="alexbuilds" title="Use 3-30 letters, numbers, or underscores only." required /><span className="auth-field-hint">3-30 letters, numbers, or underscores only.</span></label>}
             <label>PASSWORD<input autoComplete={signup ? "new-password" : "current-password"} minLength={8} name="password" placeholder="At least 8 characters" type="password" required /></label>
             {signup && <label className="auth-terms"><input type="checkbox" required /> I agree to the Terms and Privacy Policy.</label>}
-            {!signup && <button className="forgot-password" onClick={() => setMessage("Password reset requires the email service to be configured.")} type="button">FORGOT PASSWORD?</button>}
+            {!signup && <button className="forgot-password" onClick={() => { setResetMode("request"); setMessage(""); }} type="button">FORGOT PASSWORD?</button>}
             <button className="auth-submit" disabled={busy} type="submit">{busy ? "CONNECTING..." : signup ? "CREATE MY ACCOUNT" : "SIGN IN"} <ArrowUpRight size={16} /></button>
           </form>}
-          {!challengeToken && <><div className="auth-divider"><span>OR CONTINUE WITH</span></div>
+          <div className="auth-provider-options" hidden={Boolean(challengeToken) || resetMode !== "none"}><div className="auth-divider"><span>OR CONTINUE WITH</span></div>
           {googleClientId
             ? <div className="google-button" ref={googleButtonRef} />
             : <button className="google-button google-button-pending" disabled type="button">GOOGLE SIGN-IN NEEDS SETUP</button>}
-          </>}
+          </div>
           {message && <p className="auth-feedback" role="status" aria-live="polite">{message}</p>}
-          <div className="preview-notice"><Sparkles size={15} /><span><b>Secure account access</b><br />Your account is stored in MongoDB when you sign up. Google sign-in is available when its client ID is configured.</span></div>
-          <button className="preview-button" onClick={() => onNavigate("dashboard")} type="button">OPEN WORKSPACE PREVIEW <ArrowRight size={15} /></button>
+          {resetMode === "none" && <><div className="preview-notice"><Sparkles size={15} /><span><b>Secure account access</b><br />Your account is stored in MongoDB when you sign up. Google sign-in is available when its client ID is configured.</span></div>
+          <button className="preview-button" onClick={() => onNavigate("dashboard")} type="button">OPEN WORKSPACE PREVIEW <ArrowRight size={15} /></button></>}
         </section>
       </div>
       <footer className="auth-footer"><span>HACKCONNECT / EARLY BUILD</span><span>PREVIEW ACCESS DOES NOT CREATE AN ACCOUNT.</span></footer>

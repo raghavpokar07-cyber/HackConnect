@@ -58,7 +58,7 @@ Users can enroll an authenticator app from **My profile → Authenticator-app MF
 
 Achievements require a certificate photo. Uploads are limited to 5 MiB and accepted only when Sharp can decode them as JPEG, PNG, or WebP; stored images are normalized WebP. Profiles can store up to 25 achievements. Images are private by default. Publishing requires an explicit consent checkbox/confirmation, and the owner can make a certificate private or remove it later. Public achievement metadata is available from `GET /api/users/:userId/achievements`; image access is public only while the owner has enabled visibility.
 
-Email verification, password reset, team join/approval requests, real-time message push, event registration, moderation, and deployment are not implemented. Messages persist and refresh while the chat is open; they are not yet pushed over a websocket. There is no public system-announcement publisher; system notifications are not generated from raw server errors.
+Password reset is available from the sign-in page when SMTP is configured. Reset links expire after one hour, are stored as hashes, and invalidate existing sessions when used. Email verification, team join/approval requests, real-time message push, event registration, moderation, and deployment are not implemented. Messages persist and refresh while the chat is open; they are not yet pushed over a websocket. There is no public system-announcement publisher; system notifications are not generated from raw server errors.
 
 ### Test accounts
 
@@ -90,6 +90,7 @@ The command requires `MONGODB_URI` and assigns UUIDs to existing records and emb
 - **Production MongoDB network access:** Never add `0.0.0.0/0` to Atlas. The API runs on Render in Oregon; use the API service's **Connect → Outbound** addresses in Render and add only those addresses to Atlas **Network Access**. For a production deployment, use Render dedicated outbound IPs and add each assigned IPv4 address as a `/32` entry; dedicated IPs require a paid Render Pro workspace. If you stay on the free/shared egress, allowlist only the exact Oregon ranges Render shows for this service, understanding those ranges are shared with other Render services. Keep Atlas database authentication enabled and use a database user limited to the `hackconnect` database. In Render, set the `MONGODB_URI` environment variable directly in the service dashboard; never put it in frontend variables or source control. The Render HTTP health check returns 503 until MongoDB is connected and public-ID migration is complete, so a deployment cannot be marked healthy while database access is broken.
 - **Web origins:** Set `WEB_ORIGIN` to the exact Vercel site origin. Multiple allowed origins can be comma-separated, without spaces.
 - **Session signing:** Set `JWT_SECRET` to a random secret of at least 32 characters. Generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+- **Password reset email (optional):** Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` on the API service. For Gmail, use `smtp.gmail.com`, port `465`, your full Gmail address for `SMTP_USER` and `SMTP_FROM`, and a Google App Password for `SMTP_PASS` (not your regular Google password; App Passwords require 2-Step Verification). Keep the App Password only in the backend environment variables or ignored local `.env`, never in the frontend or source control. The API health response reports whether SMTP settings are present.
 - **Google sign-in (optional):** Create a Google OAuth client ID for a web application and add the exact local origin you use, such as `http://localhost:5173` and/or `http://127.0.0.1:5173`, as authorized JavaScript origins. Put the client ID in both `GOOGLE_CLIENT_ID` and `VITE_GOOGLE_CLIENT_ID`. The client ID is public; do not put a Google client secret in the frontend.
 - **Gemini sidekick:** Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY`. The key stays on the server; never use a `VITE_` prefix for it. The free tier has model and rate limits, is not unlimited, and may use submitted content to improve Google products. Do not send sensitive/private team information to the free-tier model.
 
@@ -97,7 +98,7 @@ Keep `.env` local and never commit or paste secrets into chat. MongoDB credentia
 
 Create a production build with `npm run build`, then preview the frontend with `npm run preview`. Compile the API separately with `npm run server:build`; start the compiled API with `npm run server:start`.
 
-Run the focused TOTP, encryption, and CSRF tests with `npm run test:security`, and event parser tests with `npm run test:hackathon-sources`.
+Run the focused TOTP, encryption, CSRF, and password-reset token tests with `npm run test:security`, and event parser tests with `npm run test:hackathon-sources`.
 
 ## Product direction
 

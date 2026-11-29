@@ -23,6 +23,12 @@ import { Notification } from "./models/Notification.js";
 import { Rating } from "./models/Rating.js";
 import { Team, type TeamDocument } from "./models/Team.js";
 import { User, toPublicProfile, toPublicUser, type UserDocument } from "./models/User.js";
+import { sendPasswordResetEmail } from "./mailer.js";
+import {
+  createPasswordResetToken,
+  hashPasswordResetToken,
+  PASSWORD_RESET_TTL_MS,
+} from "./password-reset.js";
 import {
   createCsrfToken,
   createTotpUri,
@@ -119,6 +125,14 @@ app.use((request, response, next) => {
   next();
 });
 
+const passwordResetRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Too many password reset attempts. Try again later." },
+});
+
 const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
@@ -169,6 +183,15 @@ const publicIdSchema = z.string().refine(isPublicId);
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   password: z.string().min(1).max(72),
+});
+
+const passwordResetRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(254),
+});
+
+const passwordResetCompleteSchema = z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/i),
+  password: z.string().min(8).max(72),
 });
 
 const googleSchema = z.object({
@@ -376,11 +399,11 @@ async function hasMissingPublicIds(): Promise<boolean> {
     Boolean(await Team.exists({ tasks: { $elemMatch: { publicId: { $exists: false } } } }));
 }
 
-function createSession(userId: string, response: Response) {
+function createSession(userId: string, response: Response, sessionVersion: number) {
   if (!config.jwtSecret) {
     throw new HttpError(503, "Session signing is not configured.");
   }
-  const token = jwt.sign({ sub: userId }, config.jwtSecret, {
+  const token = jwt.sign({ sub: userId, sv: sessionVersion }, config.jwtSecret, {
     expiresIn: "7d",
     issuer: "hackconnect-api",
     audience: "hackconnect-web",
@@ -519,9 +542,13 @@ async function requireAuth(request: Request, _response: Response, next: NextFunc
     next(new HttpError(503, "Public ID migration is required before using the API."));
     return;
   }
-  const user = await User.findOne({ publicId: payload.sub }).select("_id");
+  const user = await User.findOne({ publicId: payload.sub }).select("_id sessionVersion");
   if (!user) {
     next(new HttpError(401, "Your account could not be found. Please sign in again."));
+    return;
+  }
+  if ((typeof payload.sv === "number" ? payload.sv : 0) !== (user.sessionVersion ?? 0)) {
+    next(new HttpError(401, "Your session is no longer valid. Please sign in again."));
     return;
   }
   request.auth = { userId: user._id.toString() };
@@ -548,6 +575,7 @@ app.get("/api/health", (_request, response) => {
     integrations: {
       google: Boolean(config.googleClientId),
       gemini: Boolean(config.geminiApiKey),
+      smtp: Boolean(config.smtp),
     },
   });
 });
@@ -597,7 +625,7 @@ app.post("/api/auth/register", authRateLimit, requireDatabase, async (request, r
       emailVerified: false,
       skills: [],
     });
-    createSession(user.publicId, response);
+    createSession(user.publicId, response, user.sessionVersion);
     response.status(201).json({ user: toPublicUser(user) });
   } catch (error) {
     if (isDuplicateKeyError(error)) {
@@ -606,6 +634,89 @@ app.post("/api/auth/register", authRateLimit, requireDatabase, async (request, r
     throw error;
   }
 });
+
+app.post(
+  "/api/auth/password-reset/request",
+  passwordResetRateLimit,
+  requireDatabase,
+  async (request, response) => {
+    const result = passwordResetRequestSchema.safeParse(request.body);
+    if (!result.success) {
+      sendValidationError(response, result.error);
+      return;
+    }
+    if (!config.smtp) {
+      throw new HttpError(503, "Password reset email is not configured yet.");
+    }
+
+    const user = await User.findOne({ email: result.data.email }).select(
+      "email authProviders +passwordHash",
+    );
+    if (user?.passwordHash && user.authProviders.includes("email")) {
+      const { token, tokenHash } = createPasswordResetToken();
+      const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
+      await User.updateOne(
+        { _id: user._id },
+        { $set: { passwordResetTokenHash: tokenHash, passwordResetExpiresAt: expiresAt } },
+      );
+
+      const origin = request.get("origin");
+      const resetOrigin = origin && config.webOrigins.includes(origin)
+        ? origin
+        : config.webOrigins[0];
+      const resetUrl = new URL("/login", resetOrigin);
+      resetUrl.searchParams.set("reset", token);
+
+      try {
+        await sendPasswordResetEmail(config.smtp, user.email, resetUrl.toString());
+      } catch (error) {
+        console.error("Password reset email delivery failed:", error);
+      }
+    }
+
+    response.status(202).json({
+      message: "If an account uses that email and email delivery is available, a reset link will be sent.",
+    });
+  },
+);
+
+app.post(
+  "/api/auth/password-reset/complete",
+  passwordResetRateLimit,
+  requireDatabase,
+  async (request, response) => {
+    const result = passwordResetCompleteSchema.safeParse(request.body);
+    if (!result.success) {
+      sendValidationError(response, result.error);
+      return;
+    }
+    const passwordHash = await bcrypt.hash(result.data.password, 12);
+    const updatedUser = await User.findOneAndUpdate(
+      {
+        passwordResetTokenHash: hashPasswordResetToken(result.data.token),
+        passwordResetExpiresAt: { $gt: new Date() },
+        authProviders: "email",
+        passwordHash: { $exists: true },
+      },
+      {
+        $set: { passwordHash },
+        $inc: { sessionVersion: 1 },
+        $unset: {
+          passwordResetTokenHash: 1,
+          passwordResetExpiresAt: 1,
+          mfaChallengeId: 1,
+          mfaChallengeExpiresAt: 1,
+        },
+      },
+      { new: false },
+    ).select("_id");
+    if (!updatedUser) {
+      throw new HttpError(400, "This reset link is invalid or has expired. Request a new one.");
+    }
+
+    response.json({ message: "Password reset successfully. You can now sign in." });
+  },
+);
 
 app.post("/api/auth/login", authRateLimit, requireDatabase, async (request, response) => {
   const result = loginSchema.safeParse(request.body);
@@ -626,7 +737,7 @@ app.post("/api/auth/login", authRateLimit, requireDatabase, async (request, resp
     await createMfaChallenge(user.publicId, response);
     return;
   }
-  createSession(user.publicId, response);
+  createSession(user.publicId, response, user.sessionVersion);
   response.json({ user: toPublicUser(user) });
 });
 
@@ -693,7 +804,7 @@ app.post("/api/auth/google", authRateLimit, requireDatabase, async (request, res
     await createMfaChallenge(user.publicId, response);
     return;
   }
-  createSession(user.publicId, response);
+  createSession(user.publicId, response, user.sessionVersion);
   response.json({ user: toPublicUser(user) });
 });
 
@@ -733,7 +844,7 @@ app.post("/api/auth/mfa/verify", authRateLimit, requireDatabase, async (request,
   ).select("_id");
   if (!consumed) throw new HttpError(401, "The authenticator code is invalid or has already been used.");
 
-  createSession(user.publicId, response);
+  createSession(user.publicId, response, user.sessionVersion);
   response.json({ user: toPublicUser(user) });
 });
 

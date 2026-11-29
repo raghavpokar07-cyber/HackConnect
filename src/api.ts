@@ -334,6 +334,24 @@ export function loginAccount(input: { email: string; password: string }) {
   return requestJson("/auth/login", "POST", input, parseLoginResponse);
 }
 
+export function requestPasswordReset(email: string) {
+  return requestJson("/auth/password-reset/request", "POST", { email }, (value) => {
+    if (!isRecord(value) || typeof value.message !== "string") {
+      throw new Error("The server returned an invalid password reset response.");
+    }
+    return value.message;
+  });
+}
+
+export function completePasswordReset(input: { token: string; password: string }) {
+  return requestJson("/auth/password-reset/complete", "POST", input, (value) => {
+    if (!isRecord(value) || typeof value.message !== "string") {
+      throw new Error("The server returned an invalid password reset response.");
+    }
+    return value.message;
+  });
+}
+
 export function signInWithGoogle(credential: string) {
   return requestJson("/auth/google", "POST", { credential }, parseLoginResponse);
 }

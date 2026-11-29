@@ -3,6 +3,7 @@ import test from "node:test";
 import sharp from "sharp";
 import { normalizeCertificateImage } from "./certificate-image.js";
 import { createPublicId, isPublicId } from "./public-id.js";
+import { createPasswordResetToken, hashPasswordResetToken } from "./password-reset.js";
 import {
   createCsrfToken,
   decryptTotpSecret,
@@ -45,6 +46,15 @@ test("CSRF tokens are signed and reject modified or unsigned values", () => {
   assert.equal(verifyCsrfToken(token, key), true);
   assert.equal(verifyCsrfToken(`${token}x`, key), false);
   assert.equal(verifyCsrfToken("attacker-controlled", key), false);
+});
+
+test("password reset tokens are random and stored as one-way hashes", () => {
+  const first = createPasswordResetToken();
+  const second = createPasswordResetToken();
+  assert.match(first.token, /^[a-f0-9]{64}$/);
+  assert.notEqual(first.token, first.tokenHash);
+  assert.notEqual(first.token, second.token);
+  assert.equal(first.tokenHash, hashPasswordResetToken(first.token));
 });
 
 test("public identifiers are random UUIDv4 values and reject MongoDB ObjectIds", () => {

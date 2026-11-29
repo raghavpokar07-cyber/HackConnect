@@ -9,6 +9,9 @@ export interface UserRecord {
   email: string;
   username?: string;
   passwordHash?: string;
+  passwordResetTokenHash?: string;
+  passwordResetExpiresAt?: Date;
+  sessionVersion: number;
   googleId?: string;
   authProviders: AuthProvider[];
   emailVerified: boolean;
@@ -42,6 +45,9 @@ const userSchema = new Schema<UserRecord>(
     email: { type: String, required: true, trim: true, lowercase: true },
     username: { type: String, trim: true, lowercase: true, maxlength: 30 },
     passwordHash: { type: String, select: false },
+    passwordResetTokenHash: { type: String, select: false },
+    passwordResetExpiresAt: { type: Date, select: false },
+    sessionVersion: { type: Number, default: 0, min: 0 },
     googleId: { type: String },
     authProviders: {
       type: [String],
@@ -78,6 +84,7 @@ userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ publicId: 1 }, { unique: true, sparse: true });
 userSchema.index({ username: 1 }, { unique: true, sparse: true });
 userSchema.index({ googleId: 1 }, { unique: true, sparse: true });
+userSchema.index({ passwordResetTokenHash: 1 }, { unique: true, sparse: true });
 
 export type UserDocument = HydratedDocument<UserRecord>;
 
